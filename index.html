@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Particle portrait</title>
+<style>
+:root {
+  --bg: #0b0d12;
+  --panel: #151922;
+  --line: #262c3a;
+  --fg: #e9ecf3;
+  --muted: #8d95a8;
+  --accent: #ff7a59;
+  color-scheme: dark;
+  --font-ui: "Space Grotesk", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+html, body { height: 100%; }
+body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 12px;
+  overflow-x: hidden;
+}
+.app { height: 100%; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 1.05rem; font-weight: 600; letter-spacing: .01em; }
+#status { color: var(--muted); font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; }
+.stage {
+  flex: 1; min-height: 240px; position: relative;
+  border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 40%, #12161f 0%, var(--bg) 70%);
+}
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+button, label.btn {
+  font: inherit; font-size: .9rem; color: var(--fg); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; cursor: pointer;
+  min-height: 44px; display: inline-flex; align-items: center;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: #1a0d08; font-weight: 600; }
+button:focus-visible, label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+button[aria-pressed="true"] { border-color: var(--accent); }
+input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.hint { color: var(--muted); font-size: .78rem; flex-basis: 100%; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Particle portrait</h1>
+    <span id="status" role="status">Particles ud rahe hain</span>
+  </header>
+  <div class="stage"><canvas id="c" aria-label="Particles forming a portrait"></canvas></div>
+  <div class="bar">
+    <button class="primary" id="formBtn" type="button">Chehra banao</button>
+    <button id="scatterBtn" type="button">Bikhero</button>
+    <label class="btn" for="file">Apni photo chuno<input id="file" type="file" accept="image/*"></label>
+    <button id="bgBtn" type="button" aria-pressed="true">Background hatao</button>
+    <span class="hint" id="hint">Abhi ek sample dikh raha hai. Apni photo lagao, dark ya plain background wali sabse achhi aati hai.</span>
+  </div>
+</div>
+
+<script>
+// @ts-nocheck
+// YAHAN APNI PHOTO KA LINK DAALO (quotes ke andar)
+// Example: var PHOTO_URL = "https://example.com/meri-photo.jpg";
+// Khali chhodoge to sample chehra dikhega.
+// Link direct image ka ho (.jpg/.png/.webp). Imgur, Unsplash, GitHub raw chalte hain.
+var PHOTO_URL = "image.png";
+
+(function () {
+  var cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  var statusEl = document.getElementById('status');
+  var W = 0, H = 0, dpr = 1, parts = [], img = null, removeBg = true;
+  var mode = 'float', formStart = 0, ptr = { x: -999, y: -999 };
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function makeSample() {
+    var c = document.createElement('canvas'); c.width = 300; c.height = 380;
+    var g = c.getContext('2d');
+    g.fillStyle = '#05060a'; g.fillRect(0, 0, 300, 380);
+    g.fillStyle = '#6b3b2a';
+    g.beginPath(); g.ellipse(150, 160, 112, 140, 0, 0, Math.PI * 2); g.fill();
+    g.fillRect(40, 160, 220, 190);
+    g.fillStyle = '#d9a37f'; g.fillRect(122, 250, 56, 80);
+    g.fillStyle = '#3d5a80';
+    g.beginPath(); g.moveTo(20, 380); g.quadraticCurveTo(40, 310, 130, 300); g.lineTo(170, 300); g.quadraticCurveTo(260, 310, 280, 380); g.fill();
+    var f = g.createRadialGradient(130, 140, 20, 150, 170, 120);
+    f.addColorStop(0, '#f6cfae'); f.addColorStop(1, '#d49a76');
+    g.fillStyle = f; g.beginPath(); g.ellipse(150, 170, 80, 100, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#6b3b2a';
+    g.beginPath(); g.ellipse(150, 98, 86, 38, 0, Math.PI, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(70, 100); g.quadraticCurveTo(100, 150, 120, 96); g.fill();
+    [112, 188].forEach(function (x) {
+      g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x, 160, 17, 9, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#2b1b14'; g.beginPath(); g.arc(x, 160, 7, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#3a2218'; g.lineWidth = 4; g.beginPath(); g.moveTo(x - 20, 140); g.quadraticCurveTo(x, 130, x + 20, 140); g.stroke();
+    });
+    g.strokeStyle = '#b07a5a'; g.lineWidth = 3; g.beginPath(); g.moveTo(150, 170); g.quadraticCurveTo(140, 205, 152, 208); g.stroke();
+    g.fillStyle = '#b5454f'; g.beginPath(); g.ellipse(150, 235, 24, 9, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#7e2a33'; g.lineWidth = 2; g.beginPath(); g.moveTo(126, 235); g.lineTo(174, 235); g.stroke();
+    return c;
+  }
+
+  function build(im) {
+    var maxP = W < 600 ? 5500 : 9000;
+    var fitW = W * 0.94, fitH = H * 0.94;
+    var sc = Math.min(fitW / im.width, fitH / im.height);
+    var dw = im.width * sc, dh = im.height * sc, ox = (W - dw) / 2, oy = (H - dh) / 2;
+    var step = Math.max(2, Math.sqrt(dw * dh / maxP));
+    var sw = Math.max(1, Math.floor(dw / step)), sh = Math.max(1, Math.floor(dh / step));
+    var oc = document.createElement('canvas'); oc.width = sw; oc.height = sh;
+    var o = oc.getContext('2d', { willReadFrequently: true });
+    o.drawImage(im, 0, 0, sw, sh);
+    var d;
+    try { d = o.getImageData(0, 0, sw, sh).data; }
+    catch (err) {
+      document.getElementById('hint').textContent = 'Is link ki photo browser pixels padhne nahi deta (CORS block). Direct image link try karo (Imgur, GitHub raw), ya "Apni photo chuno" se file lagao.';
+      img = makeSample(); build(img); return;
+    }
+    var cr = 0, cg = 0, cb = 0, pts = [0, sw - 1, (sh - 1) * sw, sh * sw - 1];
+    pts.forEach(function (p) { cr += d[p * 4]; cg += d[p * 4 + 1]; cb += d[p * 4 + 2]; });
+    cr /= 4; cg /= 4; cb /= 4;
+    var targets = [];
+    for (var y = 0; y < sh; y++) for (var x = 0; x < sw; x++) {
+      var i = (y * sw + x) * 4;
+      if (d[i + 3] < 40) continue;
+      if (removeBg) {
+        var dist = Math.abs(d[i] - cr) + Math.abs(d[i + 1] - cg) + Math.abs(d[i + 2] - cb);
+        if (dist < 60) continue;
+      }
+      targets.push({
+        x: ox + (x + 0.5) * dw / sw, y: oy + (y + 0.5) * dh / sh,
+        c: 'rgb(' + Math.min(255, d[i] * 1.12 | 0) + ',' + Math.min(255, d[i + 1] * 1.12 | 0) + ',' + Math.min(255, d[i + 2] * 1.12 | 0) + ')'
+      });
+    }
+    for (var k = targets.length - 1; k > 0; k--) { var j = Math.random() * (k + 1) | 0, t = targets[k]; targets[k] = targets[j]; targets[j] = t; }
+    var total = targets.length + 250, old = parts, next = [];
+    for (var n = 0; n < total; n++) {
+      var p = old[n] || { x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, ph: Math.random() * 6.28 };
+      var tg = targets[n];
+      p.tx = tg ? tg.x : null; p.ty = tg ? tg.y : null;
+      p.c = tg ? tg.c : 'rgba(150,160,185,.45)';
+      p.s = tg ? 1.9 : 1.4;
+      p.delay = Math.random() * 3.2;
+      next.push(p);
+    }
+    parts = next;
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (img) build(img);
+  }
+
+  function setMode(m) {
+    mode = m; formStart = performance.now();
+    statusEl.textContent = m === 'form' ? 'Chehra ban raha hai' : 'Particles ud rahe hain';
+    if (m === 'float') parts.forEach(function (p) { var a = Math.random() * 6.28, s = 2 + Math.random() * 6; p.vx += Math.cos(a) * s; p.vy += Math.sin(a) * s; });
+  }
+
+  function frame(now) {
+    ctx.clearRect(0, 0, W, H);
+    var el = (now - formStart) / 1000, i, p, ax, ay;
+    for (i = 0; i < parts.length; i++) {
+      p = parts[i];
+      if (mode === 'form' && p.tx !== null && el > p.delay) {
+        var ramp = Math.min(1, (el - p.delay) / 2.5);
+        var k = (reduce ? 0.2 : 0.006 + 0.016 * ramp);
+        ax = (p.tx - p.x) * k; ay = (p.ty - p.y) * k;
+        p.vx = p.vx * 0.9 + ax; p.vy = p.vy * 0.9 + ay;
+        if (ramp > 0.98) { p.x += Math.sin(now / 900 + p.ph) * 0.12; p.y += Math.cos(now / 1100 + p.ph) * 0.12; }
+      } else {
+        p.vx += Math.sin(now / 1300 + p.ph * 3) * 0.02 + (Math.random() - .5) * 0.04;
+        p.vy += Math.cos(now / 1500 + p.ph * 2) * 0.02 + (Math.random() - .5) * 0.04;
+        p.vx *= 0.985; p.vy *= 0.985;
+      }
+      var dx = p.x - ptr.x, dy = p.y - ptr.y, dd = dx * dx + dy * dy;
+      if (dd < 4900) { var f = (1 - Math.sqrt(dd) / 70) * 2.2; var m = Math.sqrt(dd) || 1; p.vx += dx / m * f; p.vy += dy / m * f; }
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0) { p.x = 0; p.vx = Math.abs(p.vx); } else if (p.x > W) { p.x = W; p.vx = -Math.abs(p.vx); }
+      if (p.y < 0) { p.y = 0; p.vy = Math.abs(p.vy); } else if (p.y > H) { p.y = H; p.vy = -Math.abs(p.vy); }
+      ctx.fillStyle = p.c;
+      ctx.fillRect(p.x, p.y, p.s, p.s);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function pos(e) {
+    var r = cv.getBoundingClientRect(), t = e.touches ? e.touches[0] : e;
+    ptr.x = t.clientX - r.left; ptr.y = t.clientY - r.top;
+  }
+  cv.addEventListener('pointermove', pos);
+  cv.addEventListener('pointerdown', pos);
+  cv.addEventListener('pointerleave', function () { ptr.x = ptr.y = -999; });
+  cv.addEventListener('pointerup', function () { ptr.x = ptr.y = -999; });
+
+  document.getElementById('formBtn').addEventListener('click', function () { setMode('form'); });
+  document.getElementById('scatterBtn').addEventListener('click', function () { setMode('float'); });
+  var bgBtn = document.getElementById('bgBtn');
+  bgBtn.addEventListener('click', function () {
+    removeBg = !removeBg; bgBtn.setAttribute('aria-pressed', String(removeBg));
+    if (img) { build(img); setMode('float'); setTimeout(function () { setMode('form'); }, 600); }
+  });
+
+  function loadFile(file) {
+    if (!file || !/^image\//.test(file.type)) return;
+    var fr = new FileReader();
+    fr.onload = function () {
+      var im = new Image();
+      im.onload = function () {
+        img = im; build(img); setMode('float');
+        document.getElementById('hint').textContent = 'Tumhari photo lag gayi. Chehra saaf na bane to "Background hatao" on/off karke dekho.';
+        setTimeout(function () { setMode('form'); }, 1500);
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  }
+  document.getElementById('file').addEventListener('change', function (e) { loadFile(e.target.files[0]); });
+  var stage = document.querySelector('.stage');
+  stage.addEventListener('dragover', function (e) { e.preventDefault(); });
+  stage.addEventListener('drop', function (e) { e.preventDefault(); loadFile(e.dataTransfer.files[0]); });
+
+  window.addEventListener('resize', resize);
+
+  function loadURL(url) {
+    var im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = function () {
+      img = im; build(img); setMode('float');
+      document.getElementById('hint').textContent = 'Link wali photo lag gayi. Chehra saaf na bane to "Background hatao" on/off karke dekho.';
+      setTimeout(function () { setMode('form'); }, 1500);
+    };
+    im.onerror = function () {
+      document.getElementById('hint').textContent = 'Link se photo load nahi hui. Direct image link (.jpg/.png) daalo, ya "Apni photo chuno" se file lagao.';
+    };
+    im.src = url;
+  }
+
+  img = makeSample();
+  resize();
+  if (PHOTO_URL) loadURL(PHOTO_URL);
+  setMode('float');
+  setTimeout(function () { setMode('form'); }, 2200);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
